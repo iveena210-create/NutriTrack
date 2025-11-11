@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>NutriTrack</title>
+
+  <!-- Use the compat (easy) SDK so existing firebase.auth() code works -->
+  <script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-auth-compat.js"></script>
+
+  <style>
+    :root{
+      --bg:#f5f2ea; --card:#fffdf8; --border:#e6dfd3; --accent:#d6b59d;
+      --text:#4d3b31; --muted:#7a6a5b; --soft:#f9f6f1;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:"Poppins",Arial,sans-serif;background:var(--bg);color:var(--text)}
+    .app{max-width:980px;margin:18px auto;padding:18px}
+    .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--card);border:2px solid var(--border);border-radius:12px;padding:10px 16px;box-shadow:0 6px 14px rgba(0,0,0,0.04)}
+    .brand{display:flex;align-items:center;gap:10px}
+    .brand img{width:46px;border-radius:10px}
+    .brand h1{font-size:18px;margin:0}
+    .btn-ghost{background:transparent;border:none;color:var(--text);font-weight:600;cursor:pointer}
+    .login-card{max-width:420px;margin:60px auto;text-align:center;background:var(--card);border:2px solid var(--border);border-radius:14px;padding:28px;box-shadow:0 10px 30px rgba(0,0,0,0.06)}
+    .input{width:100%;padding:10px 12px;margin:8px 0;border-radius:10px;border:2px solid #e8dfd2;background:#fffefb}
+    .primary{background:var(--accent);color:white;border:none;padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:700}
+    .error{color:#b00020;font-weight:600;margin-top:6px}
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-top:20px}
+    .card{background:var(--card);border:2px solid var(--border);border-radius:12px;padding:18px;box-shadow:0 6px 18px rgba(0,0,0,0.04)}
+    .nav-btn{background:var(--accent);color:white;border:none;padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:700}
+    .two-col{display:flex;gap:14px;align-items:flex-start}
+    .left{flex:1}.right{width:220px}
+    .activity-list{margin-top:12px;text-align:left}
+    .item{background:var(--soft);border:1px solid var(--border);padding:8px 10px;border-radius:10px;margin-bottom:8px}
+    .ach-grid{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+    .ach-btn{background:var(--soft);border:2px solid var(--border);padding:12px 14px;border-radius:12px;min-width:150px;cursor:pointer;display:flex;align-items:center;gap:10px;justify-content:center;transition:transform .18s,box-shadow .18s;font-weight:700}
+    .ach-btn.achieved{background:#eaf7ee;border-color:#ccead2;color:#2b6b3b;box-shadow:0 6px 18px rgba(45,120,60,0.06)}
+    .stars{display:flex;gap:6px;font-size:26px;justify-content:center;margin-top:10px}
+    .star-empty{color:#e6dfd3}.star-filled{color:#d6b59d;filter:drop-shadow(0 4px 8px rgba(214,181,157,0.25))}
+    .mascot{position:sticky;top:18px;display:flex;align-items:center;gap:12px;background:var(--card);border:2px solid var(--border);border-radius:12px;padding:10px}
+    .mascot img{width:84px;border-radius:10px}
+    section{display:none;padding:18px 0} section.active{display:block}
+    .hint{color:var(--muted);font-size:13px}
+    @media(max-width:820px){.grid{grid-template-columns:1fr}.two-col{flex-direction:column}.right{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <!-- TOPBAR -->
+    <div id="topbar" class="topbar" style="display:none">
+      <div class="brand">
+        <img src="image.png" alt="logo">
+        <div>
+          <h1>NutriTrack</h1>
+          <div id="welcomeText" style="font-size:13px;color:var(--muted)">Welcome back!</div>
+        </div>
+      </div>
+      <div>
+        <button class="btn-ghost" onclick="showSection('dashboard')">Dashboard</button>
+        <button class="btn-ghost" id="logoutBtn" onclick="logoutUser()">Logout</button>
+      </div>
+    </div>
+
+    <!-- LOGIN CARD -->
+    <div id="loginSection" class="login-card">
+      <img src="image.png" alt="astronaut" style="width:120px;margin-bottom:8px;border-radius:10px">
+      <h2>Welcome to NutriTrack</h2>
+      <p class="hint">A calm space to track healthy habits</p>
+      <input id="email" class="input" type="email" placeholder="Email (example@example.com)">
+      <input id="password" class="input" type="password" placeholder="Password">
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:8px">
+        <button class="primary" onclick="loginUser()">Login</button>
+        <button class="primary" onclick="registerUser()">Register</button>
+      </div>
+      <div id="loginError" class="error" style="display:none"></div>
+      <p class="hint" style="margin-top:10px">Use any email to register — each account saves its own data.</p>
+    </div>
+
+    <!-- APP CONTENT -->
+    <div id="appContent" style="display:none">
+
+      <!-- DASHBOARD -->
+      <section id="dashboard" class="active">
+        <div style="display:flex;gap:18px;align-items:flex-start;margin-bottom:12px">
+          <div style="flex:1">
+            <div style="font-size:20px;font-weight:700">Hello, <span id="displayName">Cadet</span> 👋</div>
+            <div class="hint">Choose a tool to continue — your astronaut will guide you.</div>
+
+            <div class="grid">
+              <div class="card">
+                <h3>📊 BMI Calculator</h3>
+                <p class="hint">Check growth and save your BMI result.</p>
+                <button class="nav-btn" onclick="showSection('bmi')">Open BMI</button>
+              </div>
+
+              <div class="card">
+                <h3>🥗 Nutrition Guide</h3>
+                <p class="hint">Select a nutrient and see recommended foods.</p>
+                <button class="nav-btn" onclick="showSection('nutrition')">Open Nutrition</button>
+              </div>
+
+              <div class="card">
+                <h3>🏃 Activity Log</h3>
+                <p class="hint">Log activities — your progress updates automatically.</p>
+                <button class="nav-btn" onclick="showSection('activity')">Open Activity</button>
+              </div>
+
+              <div class="card">
+                <h3>🏅 Achievements</h3>
+                <p class="hint">Earn stars for healthy choices.</p>
+                <button class="nav-btn" onclick="showSection('achievements')">Open Achievements</button>
+              </div>
+
+              <div class="card" style="grid-column:1 / -1">
+                <h3>📈 Progress</h3>
+                <p class="hint">View combined progress (BMI, activities & achievements).</p>
+                <button class="nav-btn" onclick="showSection('progress')">Open Progress</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="right" style="width:240px">
+            <div class="mascot">
+              <img src="image.png" alt="mascot">
+              <div>
+                <div class="hint" id="mascotBubble">Welcome, space hero!</div>
+                <div class="hint" style="margin-top:6px">Tip: Log activities to keep your stars growing ✨</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BMI -->
+      <section id="bmi">
+        <div class="two-col">
+          <div class="left card">
+            <h3>📊 BMI Calculator</h3>
+            <p class="hint">Enter height (cm) and weight (kg) and save the result.</p>
+            <label class="hint">Weight (kg)</label>
+            <input id="bWeight" class="input" type="number" min="1" placeholder="e.g. 20">
+            <label class="hint">Height (cm)</label>
+            <input id="bHeight" class="input" type="number" min="30" placeholder="e.g. 120">
+            <button class="primary" onclick="calculateAndSaveBMI()">Calculate & Save</button>
+            <div id="bmiResult" style="margin-top:12px"></div>
+          </div>
+          <div class="right">
+            <div class="mascot">
+              <img src="image.png" alt="mascot">
+              <div class="hint" id="bmiMascot">I watch your growth 💫</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Nutrition -->
+      <section id="nutrition">
+        <div class="two-col">
+          <div class="left card">
+            <h3>🥗 Nutrition Guide</h3>
+            <p class="hint">Select a nutrient to see simple food suggestions.</p>
+            <select id="nutriSelect" class="input" onchange="showNutrition()">
+              <option value="">Select deficiency...</option>
+              <option value="protein">Protein</option>
+              <option value="iron">Iron</option>
+              <option value="calcium">Calcium</option>
+              <option value="vitA">Vitamin A</option>
+              <option value="vitC">Vitamin C</option>
+            </select>
+            <div id="nutriList" style="margin-top:12px"></div>
+          </div>
+          <div class="right">
+            <div class="mascot">
+              <img src="image.png" alt="mascot">
+              <div class="hint" id="nutriMascot">Let me point to helpful foods 🥕</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity -->
+      <section id="activity">
+        <div class="two-col">
+          <div class="left card">
+            <h3>🏃 Activity Log</h3>
+            <p class="hint">Write what you did today — or choose a suggestion. Saved to your profile.</p>
+            <label class="hint">Activity</label>
+            <input id="activityInput" class="input" placeholder="e.g. Played for 20 minutes">
+            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+              <button class="ach-btn" onclick="addActivity('Walked for 15 minutes')">🚶 Walk</button>
+              <button class="ach-btn" onclick="addActivity('Danced for 10 minutes')">🕺 Dance</button>
+              <button class="ach-btn" onclick="addActivity('Did 10 jumping jacks')">🤸 Jumping Jacks</button>
+              <button class="ach-btn" onclick="addActivity('Rode a bicycle')">🚴 Cycle</button>
+            </div>
+            <button class="primary" style="margin-top:12px" onclick="manualAdd()">Add Activity</button>
+            <div id="activityList" class="activity-list"></div>
+          </div>
+
+          <div class="right">
+            <div class="mascot">
+              <img src="image.png" alt="mascot">
+              <div class="hint" id="actMascot">Every move helps! 🌿</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Achievements -->
+      <section id="achievements">
+        <div class="card">
+          <h3>🏅 Achievements</h3>
+          <p class="hint">Tap an achievement to mark it as done for today. Stars are saved to your profile.</p>
+          <div class="ach-grid" id="achGrid">
+            <div id="ach_veggies" class="ach-btn" onclick="toggleAchievement('veggies')">🥦 Ate Veggies</div>
+            <div id="ach_water" class="ach-btn" onclick="toggleAchievement('water')">💧 Drank Water</div>
+            <div id="ach_exercise" class="ach-btn" onclick="toggleAchievement('exercise')">🏃 Exercised</div>
+            <div id="ach_sleep" class="ach-btn" onclick="toggleAchievement('sleep')">🌙 Slept Well</div>
+          </div>
+          <div style="margin-top:16px;text-align:center">
+            <div class="hint">Stars earned:</div>
+            <div id="starsBox" class="stars"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Progress -->
+      <section id="progress">
+        <div class="card">
+          <h3>📈 Progress</h3>
+          <p class="hint">Summary for your saved BMI, activity count and achievements.</p>
+          <div style="display:flex;gap:18px;align-items:center;margin-top:14px;flex-wrap:wrap">
+            <div style="flex:1;min-width:220px;">
+              <strong>BMI:</strong>
+              <div id="progressBMI" class="item" style="margin-top:8px">Not recorded yet</div>
+            </div>
+            <div style="flex:1;min-width:220px;">
+              <strong>Activities logged:</strong>
+              <div id="progressActivities" class="item" style="margin-top:8px">0</div>
+            </div>
+            <div style="flex:1;min-width:220px;">
+              <strong>Achievements unlocked:</strong>
+              <div id="progressAchievements" class="item" style="margin-top:8px">0 / 4</div>
+            </div>
+          </div>
+
+          <div style="margin-top:18px;text-align:center">
+            <div class="hint">Overall stars</div>
+            <div id="progressStars" class="stars"></div>
+            <div id="progressMsg" style="margin-top:12px;font-weight:700"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- confetti -->
+    <div id="confetti" style="position:absolute;left:50%;transform:translateX(-50%);top:10%;width:220px;height:160px;pointer-events:none"></div>
+  </div>
+
+  <script>
+  /* =========================
+     Firebase config (paste your config here; you already created the project)
+     ========================= */
+  const firebaseConfig = {
+    apiKey: "AIzaSyAg2ZswKCcwcG0M_LFspwqS2UUu9qSm8MI",
+    authDomain: "nutritrack-4701a.firebaseapp.com",
+    projectId: "nutritrack-4701a",
+    storageBucket: "nutritrack-4701a.firebasestorage.app",
+    messagingSenderId: "262485724315",
+    appId: "1:262485724315:web:372e2df47c5b2b47428a3e",
+    measurementId: "G-V8352J3RG8"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+
+  /* ===== per-user local storage helpers (keyed by UID) ===== */
+  function userKey(uid){ return 'nutri_user_' + uid; }
+  function loadUserData(uid){
+    const raw = localStorage.getItem(userKey(uid));
+    if(!raw) return { bmi:null, activities:[], achievements:{veggies:false,water:false,exercise:false,sleep:false}, favorites:[] };
+    try { return JSON.parse(raw); } catch(e){ return { bmi:null, activities:[], achievements:{veggies:false,water:false,exercise:false,sleep:false}, favorites:[] }; }
+  }
+  function saveUserData(uid, data){ localStorage.setItem(userKey(uid), JSON.stringify(data)); }
+
+  /* ===== app state ===== */
+  let currentUser = null;
+  let userData = null;
+
+  /* ===== auth handlers ===== */
+  async function loginUser(){
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const err = document.getElementById('loginError');
+    err.style.display='none';
+    try{
+      await auth.signInWithEmailAndPassword(email, password);
+      // onAuthStateChanged will start session
+    } catch(e){
+      err.style.display='block'; err.textContent = e.message;
+    }
+  }
+
+  async function registerUser(){
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const err = document.getElementById('loginError');
+    err.style.display='none';
+    try{
+      await auth.createUserWithEmailAndPassword(email, password);
+      alert('Account created! You can now log in.');
+    } catch(e){
+      err.style.display='block'; err.textContent = e.message;
+    }
+  }
+
+  function logoutUser(){
+    auth.signOut();
+  }
+
+  // React to auth changes
+  auth.onAuthStateChanged(user => {
+    if(user){
+      // user signed in
+      currentUser = user;
+      userData = loadUserData(user.uid);
+      document.getElementById('loginSection').style.display = 'none';
+      document.getElementById('appContent').style.display = 'block';
+      document.getElementById('topbar').style.display = 'flex';
+      document.getElementById('displayName').textContent = (user.email||'User').split('@')[0];
+      document.getElementById('welcomeText').textContent = 'Welcome, ' + (user.email||'').split('@')[0];
+      renderAllForUser();
+      showSection('dashboard');
+    } else {
+      // signed out
+      currentUser = null; userData = null;
+      document.getElementById('loginSection').style.display = 'block';
+      document.getElementById('appContent').style.display = 'none';
+      document.getElementById('topbar').style.display = 'none';
+      // clear inputs
+      document.getElementById('password').value='';
+    }
+  });
+
+  /* ===== app logic (BMI, nutrition, activity, achievements, progress) ===== */
+  function ensureUserData(){
+    if(!userData && currentUser){
+      userData = loadUserData(currentUser.uid);
+      saveUserData(currentUser.uid, userData);
+    }
+  }
+
+  function calculateAndSaveBMI(){
+    ensureUserData();
+    const w = parseFloat(document.getElementById('bWeight').value);
+    const hCm = parseFloat(document.getElementById('bHeight').value);
+    const out = document.getElementById('bmiResult');
+    if(!w || !hCm || w<=0 || hCm<=0){ out.textContent = 'Enter valid height and weight.'; out.style.color='red'; return; }
+    const h = hCm/100;
+    const bmiVal = +(w/(h*h)).toFixed(1);
+    let category = '';
+    if(bmiVal < 18.5) category = 'Underweight';
+    else if(bmiVal < 25) category = 'Healthy';
+    else category = 'Overweight';
+    userData.bmi = { value: bmiVal, category };
+    saveUserData(currentUser.uid, userData);
+    out.style.color = '#333';
+    out.innerHTML = `BMI: <strong>${bmiVal}</strong> — ${category}`;
+    document.getElementById('bmiMascot').textContent = (category==='Healthy') ? 'Great range — keep it up 🌟' : (category==='Underweight' ? 'Let’s add nourishing foods 💪' : 'We can find balanced steps 🚶');
+    renderProgress();
+  }
+
+  function loadBMIInputs(){
+    ensureUserData();
+    const out = document.getElementById('bmiResult');
+    if(userData && userData.bmi){
+      out.innerHTML = `BMI: <strong>${userData.bmi.value}</strong> — ${userData.bmi.category}`;
+      out.style.color = '#333';
+    } else { out.innerHTML = 'No BMI recorded yet.'; out.style.color = 'var(--muted)'; }
+    document.getElementById('bWeight').value=''; document.getElementById('bHeight').value='';
+  }
+
+  function showNutrition(){
+    const t = document.getElementById('nutriSelect').value;
+    const container = document.getElementById('nutriList');
+    const masc = document.getElementById('nutriMascot');
+    if(!t){ container.innerHTML=''; masc.textContent='Let me point to helpful foods 🥕'; return; }
+    let html='';
+    if(t==='protein'){ html=`<h4>Protein-rich foods</h4><ul><li>Eggs</li><li>Lentils (dal)</li><li>Milk & yogurt</li><li>Peanuts</li></ul>`; masc.textContent='Protein helps build muscles 💪'; }
+    else if(t==='iron'){ html=`<h4>Iron-rich foods</h4><ul><li>Spinach</li><li>Beetroot</li><li>Dates & raisins</li><li>Legumes</li></ul>`; masc.textContent='Iron keeps your energy steady ⚙️'; }
+    else if(t==='calcium'){ html=`<h4>Calcium sources</h4><ul><li>Milk & curd</li><li>Cheese</li><li>Almonds</li><li>Leafy greens</li></ul>`; masc.textContent='Calcium helps bones grow strong 🦴'; }
+    else if(t==='vitA'){ html=`<h4>Vitamin A</h4><ul><li>Carrots</li><li>Sweet potato</li><li>Mango</li></ul>`; masc.textContent='Vitamin A supports eyesight 👀'; }
+    else if(t==='vitC'){ html=`<h4>Vitamin C</h4><ul><li>Oranges</li><li>Guava</li><li>Tomatoes</li></ul>`; masc.textContent='Vitamin C helps fight sickness 💪'; }
+    container.innerHTML = `<div style="background:var(--soft);border:1px solid var(--border);padding:10px;border-radius:10px">${html}</div>`;
+  }
+
+  function renderActivities(){
+    ensureUserData();
+    const list = document.getElementById('activityList'); list.innerHTML='';
+    if(!userData.activities || userData.activities.length===0){ list.innerHTML=`<div class="hint" style="padding:8px">No activities logged yet. Try adding one!</div>`; return; }
+    userData.activities.slice().reverse().forEach(a => { const d=document.createElement('div'); d.className='item'; d.textContent=a; list.appendChild(d); });
+    renderProgress();
+  }
+
+  function addActivity(text){
+    ensureUserData();
+    if(!text) return;
+    userData.activities.push(text);
+    saveUserData(currentUser.uid, userData);
+    renderActivities();
+    document.getElementById('actMascot').textContent='Nice move! Keep it up!';
+  }
+
+  function manualAdd(){ const val=document.getElementById('activityInput').value.trim(); if(!val) return; addActivity(val); document.getElementById('activityInput').value=''; }
+
+  function renderAchievements(){
+    ensureUserData();
+    const keys=['veggies','water','exercise','sleep'];
+    keys.forEach(k => {
+      const el = document.getElementById('ach_'+k);
+      if(userData.achievements && userData.achievements[k]){ el.classList.add('achieved'); el.textContent = emojiForKey(k) + ' ' + labelForKey(k) + ' ✓'; }
+      else { el.classList.remove('achieved'); el.textContent = emojiForKey(k) + ' ' + labelForKey(k); }
+    });
+    renderStarsBox();
+    renderProgress();
+  }
+
+  function emojiForKey(k){ return {veggies:'🥦',water:'💧',exercise:'🏃',sleep:'🌙'}[k] || '⭐'; }
+  function labelForKey(k){ return {veggies:'Ate Veggies',water:'Drank Water',exercise:'Exercised',sleep:'Slept Well'}[k] || k; }
+
+  function toggleAchievement(key){
+    ensureUserData();
+    const prev = !!userData.achievements[key];
+    userData.achievements[key] = !prev;
+    saveUserData(currentUser.uid, userData);
+    if(!prev) showConfetti();
+    renderAchievements();
+  }
+
+  function countAchievements(){ ensureUserData(); return Object.values(userData.achievements || {}).filter(Boolean).length; }
+
+  function renderStarsBox(){
+    ensureUserData();
+    const stars = document.getElementById('starsBox'); stars.innerHTML=''; const count = countAchievements();
+    for(let i=0;i<4;i++){ const span=document.createElement('span'); span.innerHTML = (i<count)?'<span class="star-filled">★</span>':'<span class="star-empty">★</span>'; stars.appendChild(span); }
+  }
+
+  function renderProgress(){
+    ensureUserData();
+    const bmiBox=document.getElementById('progressBMI'); bmiBox.innerHTML = userData.bmi ? `BMI: <strong>${userData.bmi.value}</strong> — ${userData.bmi.category}` : 'Not recorded yet';
+    const actBox=document.getElementById('progressActivities'); actBox.textContent = (userData.activities || []).length;
+    const achCount = countAchievements(); document.getElementById('progressAchievements').innerHTML = `${achCount} / 4`;
+    const starEl=document.getElementById('progressStars'); starEl.innerHTML=''; for(let i=0;i<4;i++){ const s=document.createElement('span'); s.innerHTML=(i<achCount)?'<span class="star-filled">★</span>':'<span class="star-empty">★</span>'; starEl.appendChild(s); }
+    const msg=document.getElementById('progressMsg'); if(achCount>=4) msg.textContent='Super Star! You are doing brilliantly ✨'; else if(achCount>=3) msg.textContent='Doing Great — nearly all stars ⭐'; else if(achCount>=1) msg.textContent='Good start — keep going!'; else msg.textContent='Let’s try to earn the first star — small steps!';
+    const bubble=document.getElementById('mascotBubble'); bubble.textContent = (achCount>=3) ? 'You’re shining — keep going!' : 'Small steps make big change 🌿';
+  }
+
+  function showConfetti(){
+    const c=document.getElementById('confetti'); c.innerHTML=''; const colors=['#d6b59d','#f0d5c1','#cde7d6','#f7f3ea'];
+    for(let i=0;i<18;i++){ const span=document.createElement('div'); span.style.position='absolute'; span.style.left=(Math.random()*220-110)+'px'; span.style.top=(Math.random()*80)+'px'; span.style.width=(6+Math.random()*6)+'px'; span.style.height=span.style.width; span.style.borderRadius='50%'; span.style.background=colors[Math.floor(Math.random()*colors.length)]; span.style.opacity='0.95'; span.style.transform=`translateY(0) rotate(${Math.random()*360}deg)`; span.style.transition='transform .9s ease, opacity 1s linear'; c.appendChild(span); setTimeout(()=>{ span.style.transform=`translateY(80px) rotate(${Math.random()*720}deg)`; span.style.opacity='0'; },20+i*10); }
+    setTimeout(()=>{ c.innerHTML=''; },900);
+  }
+
+  /* UI & navigation */
+  function showSection(id){
+    document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
+    const el = document.getElementById(id);
+    if(el) el.classList.add('active');
+    document.getElementById('mascotBubble').textContent = (id==='dashboard') ? 'Welcome, space hero!' : (id==='bmi' ? 'Let’s check your growth — gentle & kind 🩵' : (id==='nutrition' ? 'I can point you to power foods 🥕' : (id==='activity' ? 'Small moves are big wins 🌱' : (id==='achievements' ? 'Earn stars for healthy habits ✨' : 'See how your mission is going 📈'))));
+    if(id==='bmi') loadBMIInputs();
+    if(id==='activity') renderActivities();
+    if(id==='achievements') renderAchievements();
+    if(id==='progress') renderProgress();
+  }
+
+  function renderAllForUser(){
+    if(!currentUser) return;
+    ensureUserData();
+    document.getElementById('displayName').textContent = (currentUser.email||'User').split('@')[0];
+    renderActivities(); renderAchievements(); renderProgress();
+  }
+
+  // keyboard: Enter triggers login
+  document.addEventListener('keydown', (e) => { if(e.key==='Enter' && document.getElementById('loginSection') && document.getElementById('loginSection').style.display!=='none') loginUser(); });
+
+  </script>
+</body>
+</html>
